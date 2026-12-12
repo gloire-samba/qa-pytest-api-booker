@@ -1,0 +1,18 @@
+# Environnement virtuel Python
+.venv/
+venv/
+
+# Caches Python et Pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Rapports générés localement (Allure et Newman)
+allure-results/
+allure-report/
+newman-report/
+
+# Variables d'environnement locales
+.env
+# Dépendances Node (Newman)
+node_modules/

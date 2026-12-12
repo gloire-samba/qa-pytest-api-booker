@@ -1,0 +1,9 @@
+{
+  "devDependencies": {
+    "newman": "^6.2.3",
+    "newman-reporter-htmlextra": "^1.23.1"
+  },
+  "scripts": {
+    "run": "newman run restful_booker.postman_collection.json -e restful_booker.postman_environment.json -r cli,htmlextra --reporter-htmlextra-export ../newman-report/report.html --reporter-htmlextra-title \"Restful-Booker API - Rapport Newman\""
+  }
+}

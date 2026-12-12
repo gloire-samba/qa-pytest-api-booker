@@ -1,0 +1,295 @@
+{
+  "info": {
+    "name": "Restful-Booker QA Automation Suite",
+    "description": "Suite complète API (HealthCheck, Auth, CRUD chaîné et contrôle d'accès 403/404) exécutable via Newman.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - HealthCheck (GET /ping)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Vérifie que le service répond 201 Created selon la spec Restful-Booker",
+              "pm.test('Statut HTTP 201 Created', function () {",
+              "    pm.response.to.have.status(201);",
+              "    pm.expect(pm.response.text()).to.eql('Created');",
+              "});",
+              "",
+              "// Vérification SLA : temps de réponse inférieur à 3 secondes",
+              "pm.test('Latence inférieure à 3000 ms', function () {",
+              "    pm.expect(pm.response.responseTime).to.be.below(3000);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/ping",
+          "host": ["{{base_url}}"],
+          "path": ["ping"]
+        }
+      }
+    },
+    {
+      "name": "02 - Auth Create Token (POST /auth)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Statut HTTP 200 et présence d un token valide', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const json = pm.response.json();",
+              "    pm.expect(json).to.have.property('token').that.is.a('string').and.not.empty;",
+              "",
+              "    // Chaînage : sauvegarde le token dans l environnement pour les requêtes PATCH et DELETE",
+              "    pm.environment.set('auth_token', json.token);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/auth",
+          "host": ["{{base_url}}"],
+          "path": ["auth"]
+        }
+      }
+    },
+    {
+      "name": "03 - Create Booking (POST /booking)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Pre-request Script : génère des identifiants uniques avant l envoi pour éviter toute collision",
+              "const suffix = Math.floor(100000 + Math.random() * 900000);",
+              "pm.environment.set('booking_firstname', 'Newman-' + suffix);",
+              "pm.environment.set('booking_lastname', 'QA-' + suffix);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Statut HTTP 200 et contrat CreateBooking valide', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const json = pm.response.json();",
+              "",
+              "    pm.expect(json).to.have.property('bookingid').that.is.a('number').above(0);",
+              "    pm.expect(json).to.have.property('booking').that.is.an('object');",
+              "    pm.expect(json.booking.firstname).to.eql(pm.environment.get('booking_firstname'));",
+              "    pm.expect(json.booking.lastname).to.eql(pm.environment.get('booking_lastname'));",
+              "    pm.expect(json.booking.totalprice).to.eql(280);",
+              "    pm.expect(json.booking.depositpaid).to.eql(true);",
+              "",
+              "    // Chaînage : sauvegarde l ID généré pour toutes les requêtes suivantes",
+              "    pm.environment.set('booking_id', json.bookingid);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstname\": \"{{booking_firstname}}\",\n  \"lastname\": \"{{booking_lastname}}\",\n  \"totalprice\": 280,\n  \"depositpaid\": true,\n  \"bookingdates\": {\n    \"checkin\": \"2026-08-01\",\n    \"checkout\": \"2026-08-07\"\n  },\n  \"additionalneeds\": \"Breakfast\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/booking",
+          "host": ["{{base_url}}"],
+          "path": ["booking"]
+        }
+      }
+    },
+    {
+      "name": "04 - Get Booking By ID (GET /booking/:id)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Statut HTTP 200 et validation des types JSON', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const json = pm.response.json();",
+              "",
+              "    pm.expect(json.firstname).to.eql(pm.environment.get('booking_firstname'));",
+              "    pm.expect(json.lastname).to.eql(pm.environment.get('booking_lastname'));",
+              "    pm.expect(json.totalprice).to.be.a('number');",
+              "    pm.expect(json.depositpaid).to.be.a('boolean');",
+              "    pm.expect(json.bookingdates).to.have.all.keys('checkin', 'checkout');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/booking/{{booking_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["booking", "{{booking_id}}"]
+        }
+      }
+    },
+    {
+      "name": "05 - Partial Update Booking (PATCH /booking/:id)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Statut HTTP 200 : champs mis à jour et champs non touchés préservés', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const json = pm.response.json();",
+              "",
+              "    // Champs modifiés par le PATCH",
+              "    pm.expect(json.firstname).to.eql('NewmanUpdated');",
+              "    pm.expect(json.totalprice).to.eql(450);",
+              "",
+              "    // Vérification de non-régression : lastname et additionalneeds restent intacts",
+              "    pm.expect(json.lastname).to.eql(pm.environment.get('booking_lastname'));",
+              "    pm.expect(json.additionalneeds).to.eql('Breakfast');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Cookie", "value": "token={{auth_token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstname\": \"NewmanUpdated\",\n  \"totalprice\": 450\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/booking/{{booking_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["booking", "{{booking_id}}"]
+        }
+      }
+    },
+    {
+      "name": "06 - [Négatif] Delete Without Token (DELETE /booking/:id -> 403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Test de sécurité : sans cookie de session, la suppression doit être bloquée",
+              "pm.test('Statut HTTP 403 Forbidden sans authentification', function () {",
+              "    pm.response.to.have.status(403);",
+              "    pm.expect(pm.response.text()).to.eql('Forbidden');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/booking/{{booking_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["booking", "{{booking_id}}"]
+        }
+      }
+    },
+    {
+      "name": "07 - Delete Booking With Token (DELETE /booking/:id -> 201)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Statut HTTP 201 Created lors de la suppression authentifiée', function () {",
+              "    pm.response.to.have.status(201);",
+              "    pm.expect(pm.response.text()).to.eql('Created');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Cookie", "value": "token={{auth_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/booking/{{booking_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["booking", "{{booking_id}}"]
+        }
+      }
+    },
+    {
+      "name": "08 - Verify Booking Deleted (GET /booking/:id -> 404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Contrôle de persistance : l ID supprimé ne doit plus être accessible",
+              "pm.test('Statut HTTP 404 Not Found après suppression', function () {",
+              "    pm.response.to.have.status(404);",
+              "    pm.expect(pm.response.text()).to.eql('Not Found');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/booking/{{booking_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["booking", "{{booking_id}}"]
+        }
+      }
+    }
+  ]
+}

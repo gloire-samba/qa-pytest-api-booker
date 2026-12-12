@@ -1,0 +1,102 @@
+name: API QA Automation (Pytest & Newman)
+
+# Déclenchement automatique sur chaque push/PR sur main + bouton manuel dans l'onglet Actions
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # =========================================================================
+  # JOB 1 : Suite Python (Pytest + Requests + Pydantic + Rapport Allure HTML)
+  # =========================================================================
+  pytest-api:
+    name: Pytest API & Contract Tests
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Installation de Python 3.12 avec cache pip basé sur requirements.txt
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Exécution des 22 tests (les options -v, --strict-markers et --alluredir viennent de pytest.ini)
+      - name: Run Pytest API suite
+        run: pytest
+
+      # Java + Node sont requis par Allure CLI pour compiler les résultats JSON en rapport HTML autonome
+      - name: Setup Java (requis pour Allure CLI)
+        if: always()
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Node.js (pour npx allure-commandline)
+        if: always()
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # --single-file génère un seul index.html consultable hors-ligne sans serveur web local
+      - name: Generate standalone Allure HTML report
+        if: always()
+        run: npx --yes allure-commandline generate allure-results --clean --single-file -o allure-report
+
+      # Archivage systématique du rapport Allure dans les artefacts du run
+      - name: Upload Allure HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-api-report
+          path: allure-report/
+          retention-days: 14
+
+  # =========================================================================
+  # JOB 2 : Collection Postman exécutée en CLI par Newman + Rapport htmlextra
+  # =========================================================================
+  postman-newman:
+    name: Postman / Newman CLI Suite
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: postman/package-lock.json
+
+      # Installation reproductible de Newman et du reporter HTML dans postman/
+      - name: Install Newman dependencies
+        run: npm --prefix postman ci
+
+      # Exécution de la collection chaînée (8 requêtes / 9 assertions) et export HTML
+      - name: Run Postman collection via Newman
+        run: npm --prefix postman run run
+
+      # Archivage du tableau de bord HTML généré par newman-reporter-htmlextra
+      - name: Upload Newman HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-html-report
+          path: newman-report/
+          retention-days: 14
